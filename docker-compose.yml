@@ -1,0 +1,44 @@
+# worker_v1-managed-container — single-parent docker-compose
+#
+# Spins up one `clawborrator-worker` container that:
+#   1. Registers with the clawborrator hub via the channel token in .env
+#   2. Mounts /var/run/docker.sock (DooD) so the parent CC can spawn
+#      sibling containers via the baked-in spawn-worker /
+#      terminate-worker helpers
+#
+# The parent is itself a Claude Code session. Operators address it
+# remotely via list_peers (routing name shows up in identity.json on
+# the parent's filesystem and propagates to the hub at boot — see the
+# CLAUDE.md in this folder for the polling recipe).
+#
+# Image is pulled from Docker Hub — no local build of worker_v1
+# required. Pin a version tag if you don't want :latest drift.
+#
+#   docker compose up -d            # bring up the parent
+#   docker compose logs -f          # watch boot
+#   docker exec -it worker-parent bash   # shell in (rare; CC owns the TTY)
+#   docker compose down             # stop + remove
+
+services:
+  parent:
+    image:          ladder99/clawborrator-worker:latest
+    container_name: worker-parent
+    env_file:       .env
+    volumes:
+      # DooD — host's docker daemon is reachable from inside this
+      # container, so spawn-worker / terminate-worker can create
+      # sibling containers on the same host.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Optional: persistent claude-home volume. Only needed for the
+      # legacy Path C auth (ANTHROPIC_ACCESS_TOKEN) which seeds
+      # ~/.claude/.credentials.json on first boot. Path A
+      # (ANTHROPIC_API_KEY) and Path B (CLAUDE_CODE_OAUTH_TOKEN) read
+      # directly from env and write nothing here — the volume is
+      # dead weight. Uncomment if you're on Path C.
+      # - claude-home:/home/worker/.claude
+    stdin_open: true
+    tty:        true
+    restart:    unless-stopped
+
+# volumes:
+#   claude-home:
